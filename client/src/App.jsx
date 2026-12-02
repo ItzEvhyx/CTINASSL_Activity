@@ -1,7 +1,10 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import axios from 'axios'
 import heroImage from './assets/fitness-hero.png'
 import strengthImage from './assets/fitness-strength.png'
 import './components/styles/home.css'
+
+const API_URL = 'http://localhost:8000'
 
 function ArrowIcon({ diagonal = false }) {
   return <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d={diagonal ? 'M5 19 19 5M7 5h12v12' : 'M4 12h16m-6-6 6 6-6 6'} stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
@@ -26,18 +29,104 @@ const pillars = [
 function App() {
   const [menuOpen, setMenuOpen] = useState(false)
   const [signInOpen, setSignInOpen] = useState(false)
+  const [isRegister, setIsRegister] = useState(false)
+  const [loginForm, setLoginForm] = useState({ email: '', password: '' })
+  const [registerForm, setRegisterForm] = useState({ name: '', email: '', password: '' })
+  const [authError, setAuthError] = useState('')
+  const [authSuccess, setAuthSuccess] = useState(null)
+  const [isSubmitting, setIsSubmitting] = useState(false)
+  const closeTimerRef = useRef(null)
+
   const closeMenu = () => setMenuOpen(false)
+  const clearCloseTimer = () => {
+    if (closeTimerRef.current) {
+      window.clearTimeout(closeTimerRef.current)
+      closeTimerRef.current = null
+    }
+  }
+  const closeSignIn = () => {
+    clearCloseTimer()
+    setSignInOpen(false)
+    setIsRegister(false)
+    setAuthError('')
+    setAuthSuccess(null)
+    setIsSubmitting(false)
+  }
   const openSignIn = () => {
+    clearCloseTimer()
     closeMenu()
+    setIsRegister(false)
+    setAuthError('')
+    setAuthSuccess(null)
+    setIsSubmitting(false)
     setSignInOpen(true)
   }
+  const switchAuthStep = (nextIsRegister) => {
+    setAuthError('')
+    setIsRegister(nextIsRegister)
+  }
+  const showSuccessAndClose = (details) => {
+    setAuthError('')
+    setAuthSuccess(details)
+    clearCloseTimer()
+    closeTimerRef.current = window.setTimeout(closeSignIn, 3000)
+  }
+
+  const handleLogin = async (event) => {
+    event.preventDefault()
+    setAuthError('')
+    setIsSubmitting(true)
+    try {
+      const { data } = await axios.post(`${API_URL}/users/login`, loginForm)
+      setLoginForm({ email: '', password: '' })
+      showSuccessAndClose({
+        kicker: 'SIGNED IN',
+        titleTop: 'WELCOME',
+        titleBottom: 'BACK.',
+        message: `Good to see you, ${data.user.name}.`,
+      })
+    } catch (error) {
+      setAuthError(error.response?.data?.message || 'Unable to connect to the server.')
+    } finally {
+      setIsSubmitting(false)
+    }
+  }
+
+  const handleRegister = async (event) => {
+    event.preventDefault()
+    setAuthError('')
+    setIsSubmitting(true)
+    try {
+      const { data } = await axios.post(`${API_URL}/users`, registerForm)
+      setRegisterForm({ name: '', email: '', password: '' })
+      showSuccessAndClose({
+        kicker: 'ACCOUNT CREATED',
+        titleTop: 'YOU’RE',
+        titleBottom: 'IN.',
+        message: `Welcome, ${data.user.name}. Your account is ready.`,
+      })
+    } catch (error) {
+      setAuthError(error.response?.data?.message || 'Unable to connect to the server.')
+    } finally {
+      setIsSubmitting(false)
+    }
+  }
+
+  useEffect(() => clearCloseTimer, [])
 
   useEffect(() => {
     if (!signInOpen) return undefined
 
     const previousOverflow = document.body.style.overflow
     const closeOnEscape = (event) => {
-      if (event.key === 'Escape') setSignInOpen(false)
+      if (event.key === 'Escape') {
+        clearCloseTimer()
+        setSignInOpen(false)
+        setIsRegister(false)
+        setAuthError('')
+        setAuthSuccess(null)
+        setIsSubmitting(false)
+      }
     }
     document.body.style.overflow = 'hidden'
     window.addEventListener('keydown', closeOnEscape)
@@ -141,19 +230,52 @@ function App() {
       <section className="contact-section section-pad" id="contact" data-reveal><div className="section-label"><span className="tiny-square" /> YOUR NEXT MOVE <span className="label-number">04 / 04</span></div><div className="contact-grid"><div><span className="contact-kicker">IT STARTS WITH YOU.</span><h2>READY TO<br /><em>FEEL DIFFERENT?</em></h2></div><div className="contact-action"><p>There’s no perfect moment to begin. There’s just this one. Make it count.</p><a className="button button-dark" href="#programs">Explore the approach <ArrowIcon diagonal /></a></div></div></section>
     </main>
     <footer className="site-footer"><a className="footer-brand" href="#top">EVHYXLIFTS.</a><span>MOVE WELL. LIVE FULLY.</span><a href="#top">BACK TO TOP ↑</a></footer>
-    {signInOpen && <div className="sign-in-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setSignInOpen(false) }}>
-      <section className="sign-in-modal" role="dialog" aria-modal="true" aria-labelledby="sign-in-title">
-        <button className="modal-close" type="button" onClick={() => setSignInOpen(false)} aria-label="Close sign in dialog">×</button>
-        <span className="modal-kicker"><span className="tiny-square" /> MEMBER ACCESS</span>
-        <h2 id="sign-in-title">WELCOME<br /><em>BACK.</em></h2>
-        <p>Sign in to keep your movement going.</p>
-        <form className="sign-in-form" onSubmit={(event) => event.preventDefault()}>
-          <label htmlFor="sign-in-email">Email address</label>
-          <input id="sign-in-email" name="email" type="email" autoComplete="email" placeholder="you@example.com" autoFocus required />
-          <div className="password-label"><label htmlFor="sign-in-password">Password</label><a href="mailto:support@evhyxlifts.com?subject=Username%20reminder">Forgot username?</a></div>
-          <input id="sign-in-password" name="password" type="password" autoComplete="current-password" placeholder="Enter your password" required />
-          <button className="button button-dark sign-in-submit" type="submit">Sign in <ArrowIcon diagonal /></button>
-        </form>
+    {signInOpen && <div className="sign-in-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) closeSignIn() }}>
+      <section className="sign-in-modal" role="dialog" aria-modal="true" aria-labelledby={authSuccess ? 'auth-success-title' : isRegister ? 'register-title' : 'sign-in-title'}>
+        <button className="modal-close" type="button" onClick={closeSignIn} aria-label="Close member access dialog">×</button>
+        {authSuccess ? (
+          <div className="modal-step modal-success" role="status" aria-live="polite">
+            <div className="modal-success-badge" aria-hidden="true">✓</div>
+            <span className="modal-kicker"><span className="tiny-square" /> {authSuccess.kicker}</span>
+            <h2 id="auth-success-title">{authSuccess.titleTop}<br /><em>{authSuccess.titleBottom}</em></h2>
+            <p className="modal-subtitle">{authSuccess.message}</p>
+            <span className="modal-closing">Closing in 3 seconds…</span>
+          </div>
+        ) : (
+          <div className={`modal-track${isRegister ? ' is-register' : ''}`}>
+            <div className="modal-step" inert={isRegister}>
+              <span className="modal-kicker"><span className="tiny-square" /> MEMBER ACCESS</span>
+              <h2 id="sign-in-title">WELCOME<br /><em>BACK.</em></h2>
+              <p className="modal-subtitle">Sign in to keep your movement going.</p>
+              <form className="sign-in-form" onSubmit={handleLogin}>
+                <label htmlFor="sign-in-email">Email address</label>
+                <input id="sign-in-email" name="email" type="email" autoComplete="email" placeholder="you@example.com" value={loginForm.email} onChange={(event) => setLoginForm({ ...loginForm, email: event.target.value })} autoFocus required />
+                <div className="password-label"><label htmlFor="sign-in-password">Password</label><a href="mailto:support@evhyxlifts.com?subject=Username%20reminder">Forgot username?</a></div>
+                <input id="sign-in-password" name="password" type="password" autoComplete="current-password" placeholder="Enter your password" value={loginForm.password} onChange={(event) => setLoginForm({ ...loginForm, password: event.target.value })} required />
+                {!isRegister && authError && <p className="modal-error" role="alert">{authError}</p>}
+                <button className="button button-dark sign-in-submit" type="submit" disabled={isSubmitting}>{isSubmitting ? 'Signing in…' : 'Sign in'} <ArrowIcon diagonal /></button>
+              </form>
+              <p className="modal-switch">Don’t have an account? <button type="button" onClick={() => switchAuthStep(true)}>Register</button></p>
+            </div>
+
+            <div className="modal-step" inert={!isRegister}>
+              <span className="modal-kicker"><span className="tiny-square" /> NEW MEMBER</span>
+              <h2 id="register-title">CREATE<br /><em>ACCOUNT.</em></h2>
+              <p className="modal-subtitle">Start moving and make every session count.</p>
+              <form className="sign-in-form" onSubmit={handleRegister}>
+                <label htmlFor="register-name">Full name</label>
+                <input id="register-name" name="name" type="text" autoComplete="name" placeholder="Your name" value={registerForm.name} onChange={(event) => setRegisterForm({ ...registerForm, name: event.target.value })} required />
+                <label htmlFor="register-email" className="field-label">Email address</label>
+                <input id="register-email" name="email" type="email" autoComplete="email" placeholder="you@example.com" value={registerForm.email} onChange={(event) => setRegisterForm({ ...registerForm, email: event.target.value })} required />
+                <label htmlFor="register-password" className="field-label">Password</label>
+                <input id="register-password" name="password" type="password" autoComplete="new-password" placeholder="Create a password" value={registerForm.password} onChange={(event) => setRegisterForm({ ...registerForm, password: event.target.value })} required />
+                {isRegister && authError && <p className="modal-error" role="alert">{authError}</p>}
+                <button className="button button-dark sign-in-submit" type="submit" disabled={isSubmitting}>{isSubmitting ? 'Creating account…' : 'Create account'} <ArrowIcon diagonal /></button>
+              </form>
+              <p className="modal-switch">Already have an account? <button type="button" onClick={() => switchAuthStep(false)}>Sign in</button></p>
+            </div>
+          </div>
+        )}
       </section>
     </div>}
   </div>
